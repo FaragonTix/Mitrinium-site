@@ -369,11 +369,32 @@ test("широкий identity sampler ротирует baseId по seed, а topN
   const ids = new Set();
   for (const seed of [1, 2, 3, 4]) {
     const result = generateEncounterOptions({ library: source, settings: { seed, count: { mode: "exact", exact: 1 }, targets: { win: { mode: "ignore" }, ko: { mode: "ignore" } }, candidateLimit: 48, topN: 5 }, evaluate: fakeEvaluate });
-    assert.equal(result.diagnosticCounts.candidateVariants, 48);
+    assert.equal(result.diagnosticCounts.identityCandidates, 80);
+    assert.equal(result.diagnosticCounts.candidateVariants, 80);
     assert.equal(new Set(result.options.map((option) => option.signature)).size, result.options.length);
     result.options.forEach((option) => ids.add(option.entries[0].baseId));
   }
   assert.ok(ids.size > 5);
+});
+
+test("все 25 pregens выбранного creature type доходят до adaptive tuning", () => {
+  const source = Array.from({ length: 25 }, (_, index) => ({
+    id: `mechanism-${index}`,
+    baseId: `mechanism-${index}`,
+    name: `Механизм ${index}`,
+    usage: "archetype",
+    typeKey: "mechanism",
+    archetype: "standard",
+    role: "standard",
+    profile: { body: 10 + index % 5, armor: 2, pz: 4, nerve: 0, pool: 4, damage: "d8", penetration: 0, archetype: "standard" },
+  }));
+  const result = generateEncounterOptions({
+    library: source,
+    settings: { count: { mode: "exact", exact: 1 }, candidateLimit: 8, beamWidth: 8, topN: 3, targets: { win: { mode: "exact", exact: .65 }, ko: { mode: "ignore" } } },
+    evaluate: ([item]) => ({ prediction: { party_win_probability: 1 - item.body / 40, mean_pc_ko_fraction: item.pool / 10, mean_rounds: 3, mean_party_body_loss_fraction: .2 } }),
+  });
+  assert.equal(result.diagnosticCounts.identityCandidates, 25);
+  assert.equal(result.diagnosticCounts.identityTuningAttempts, 25);
 });
 
 test("сильно неверный fallback не выдаётся как подходящий бой", () => {
@@ -439,6 +460,26 @@ test("Replace random меняет только выбранный unlocked slot 
   assert.equal(blocked.option, null);
 });
 
+test("Replace random рассматривает остальные 24 baseId и выбирает допустимый по seed", () => {
+  const source = Array.from({ length: 25 }, (_, index) => ({ id: `replacement-${index}`, baseId: `replacement-${index}`, usage: "archetype", archetype: "standard", profile: { ...profile(2, "standard"), body: 10 + index % 4 } }));
+  const current = [source[0], { ...source[1], locked: true }];
+  const replacements = new Set();
+  for (const seed of [1, 2, 3, 4]) {
+    const result = replaceGeneratedSlot({
+      entries: current,
+      index: 0,
+      library: source,
+      settings: { seed, count: { mode: "exact", exact: 2 }, targets: { win: { mode: "ignore" }, ko: { mode: "ignore" } } },
+      evaluate: fakeEvaluate,
+    });
+    assert.ok(result.option);
+    assert.equal(result.diagnosticCounts.identityCandidates, 24);
+    assert.equal(result.option.entries[1].baseId, current[1].baseId);
+    replacements.add(result.option.entries[0].baseId);
+  }
+  assert.ok(replacements.size > 1);
+});
+
 test("сумма individual BS не передаётся в full encounter predictor", () => {
   const seen = [];
   generateEncounterOptions({ library: library.slice(0, 3), settings: { count: { mode: "exact", exact: 1 } }, evaluate: profiles => { seen.push(profiles); return fakeEvaluate(profiles); } });
@@ -477,10 +518,12 @@ test("настройки игроков и противников находят
   ]);
   assert.match(index, /id="screen-players"/);
   assert.match(index, /id="screen-prep"/);
+  assert.match(index, /id="screen-initiative"/);
   assert.match(index, /id="tab-players"[^>]*>1\. Игроки</);
   assert.match(index, /id="tab-prep"[^>]*>2\. Противники</);
+  assert.match(index, /id="tab-initiative"[^>]*>3\. Инициатива</);
   assert.equal((index.match(/id="playerSetup"/g) || []).length, 1);
-  assert.match(script, /\['players','prep','combat','bestiary'\]/);
+  assert.match(script, /\['players','prep','initiative','combat','bestiary'\]/);
 });
 
 test("режим конкретных врагов использует единый банк настраиваемых пресетов", async () => {

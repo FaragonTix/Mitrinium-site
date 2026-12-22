@@ -151,20 +151,24 @@ function baseRollResult(request, dice, evaluation, control, controlRequest) {
   const finalEf = evaluation.ef;
   const difficulty = rollDifficulty(request.difficulty);
   const breakthrough = resolveBreakthrough(evaluation, finalEf, difficulty);
+  const components = [
+    component(request.firstComponent, "Первый компонент"),
+    component(request.secondComponent, "Второй компонент"),
+  ];
+  const title = text(request.title, "", 160) ||
+    components.map((item) => item.label).filter(Boolean).join("+") ||
+    "Бросок эффективности";
   return {
     id: crypto.randomUUID(),
     timestamp: new Date().toISOString(),
     type: "efficiency",
-    title: text(request.title, "Бросок эффективности", 160),
+    title,
     characterId: text(request.characterId, "", 100),
     characterName: text(request.characterName, "Без имени", 120),
     className: text(request.className, "", 80),
     classIcon: CLASS_ICONS[String(request.className || "")] || "",
     sceneKey: text(request.sceneKey, "normal", 30),
-    components: [
-      component(request.firstComponent, "Первый компонент"),
-      component(request.secondComponent, "Второй компонент"),
-    ],
+    components,
     originalDice: copyDice(dice),
     dice: copyDice(dice),
     originalEf: evaluation.ef,
@@ -520,6 +524,11 @@ export async function getRollLog(db, user, limit) {
     })),
     isAdmin: user.isAdmin,
   };
+}
+
+export async function getAdminRollLog(db, user, limit) {
+  if (!user.isAdmin) throw new Error("Полный лог доступен только администратору.");
+  return getRollLog(db, user, limit);
 }
 
 export async function clearRollLog(db, user) {

@@ -1,7 +1,7 @@
 <div id="referenceMode" class="rules-reference hidden" aria-hidden="true">
   <section class="reference-hero">
     <div>
-      <p class="reference-kicker">Памятка игрока · редакция 0.5.6</p>
+      <p class="reference-kicker">Памятка игрока · редакция 0.5.8</p>
       <h2>Правила под рукой</h2>
       <p class="reference-lead">Короткие алгоритмы для игры за столом. Начните с броска Эффективности или найдите нужное правило по теме.</p>
     </div>
@@ -72,7 +72,7 @@
       <header><span class="reference-number">03</span><div><p>Главные показатели</p><h2>Тело, ПЗ, Броня и Нерв</h2></div></header>
       <div class="reference-formulas">
         <div><span>Тело</span><strong>4 + (Напор + Сноровка) × 2</strong><small>обычно 8–16</small></div>
-        <div><span>Порог Защиты</span><strong>2 + ⌈(Сноровка + Смекалка) / 2⌉</strong><small>округление вверх</small></div>
+        <div><span>Порог Защиты (ПЗ)</span><strong>2 + ⌈(Сноровка + Смекалка) / 2⌉</strong><small>округление вверх</small></div>
         <div><span>Основной Нерв</span><strong>Господство + Нюх</strong><small>ещё 3 бонусных очка</small></div>
       </div>
       <details><summary>Как работает Броня</summary><div><p><strong>Урон ниже Брони:</strong> ничего. <strong>Равен Броне:</strong> Тело не теряется, Броня −1. <strong>Выше:</strong> потеряйте разницу в Теле, затем Броня −1.</p><p>Пробитие игнорирует указанное число единиц Брони.</p></div></details>
@@ -107,10 +107,10 @@
 
     <article class="reference-card wide accent-green" data-reference-card data-reference-topics="field combat">
       <header><span class="reference-number">05</span><div><p>1 гекс ≈ 3 метра</p><h2>Гексагональное поле</h2></div></header>
-      <div class="distance-track"><div><span>0</span><strong>Касание</strong><small>тот же гекс</small></div><div><span>1</span><strong>Ближняя</strong><small>соседний</small></div><div><span>2–4</span><strong>Средняя</strong><small>гекса</small></div><div><span>5–10</span><strong>Дальняя</strong><small>гексов</small></div></div>
+      <div class="distance-track"><div><span>0</span><strong>Касание</strong><small>тот же гекс</small></div><div><span>1</span><strong>Ближняя</strong><small>соседний</small></div><div><span>2–5</span><strong>Средняя</strong><small>гексов</small></div><div><span>6–10</span><strong>Дальняя</strong><small>гексов</small></div></div>
       <div class="reference-split">
         <details><summary>Местность и движение</summary><div><ul><li><strong>Обычный:</strong> вход 1 очко.</li><li><strong>Труднопроходимый:</strong> вход 1, выход ещё 1.</li><li><strong>Непроходимый:</strong> обычным движением войти нельзя.</li><li><strong>Окружение:</strong> все 6 соседних гексов трудные или непроходимые — ПЗ −1.</li></ul></div></details>
-        <details><summary>Дальность оружия</summary><div><ul><li><strong>Ближнее:</strong> тот же или соседний гекс.</li><li><strong>Метательное:</strong> соседний +0, средняя +2 Т, дальняя недоступна.</li><li><strong>Пистолет / арбалет:</strong> средняя +0, соседний −1 ЭФ, тот же −2 ЭФ.</li><li><strong>Карабин / мушкет / ружьё:</strong> тот же недоступен, соседний −1 ЭФ, средняя и дальняя +0.</li></ul></div></details>
+        <details><summary>Дальность оружия</summary><div><ul><li><strong>Ближнее:</strong> тот же или соседний гекс без штрафа. Безоружная и импровизированная атака в том же гексе получает +1 к ЭФ.</li><li><strong>Метательное:</strong> нельзя применять в том же гексе как метательное; на остальных дистанциях штрафа нет. Обычное холодное оружие можно бросить с +1 Т на эту атаку.</li><li><strong>Пистолет / арбалет:</strong> средняя без штрафа, соседний −1 ЭФ, тот же −2 ЭФ; дальняя недоступна.</li><li><strong>Карабин / мушкет / ружьё:</strong> тот же гекс недоступен, соседний −2 ЭФ, средняя без штрафа, дальняя −1 ЭФ.</li></ul><p>Штраф к ЭФ применяется к итоговому результату после броска и остальных модификаторов.</p></div></details>
       </div>
       <p class="reference-callout">Труднопроходимый гекс на линии стрельбы может считаться за два; непроходимый блокирует линию. Соседний непроходимый гекс в зоне взрыва уменьшает урон на 1.</p>
     </article>

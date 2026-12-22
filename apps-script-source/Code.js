@@ -1340,11 +1340,9 @@ function performEfficiencyRoll(request) {
       'efficiency',
 
     title:
-      sanitizeRollText_(
-        request.title,
-        'Бросок эффективности',
-        160
-      ),
+      sanitizeRollText_(request.title, '', 160) ||
+      [firstComponent.label, secondComponent.label].filter(Boolean).join('+') ||
+      'Бросок эффективности',
 
     characterId:
       sanitizeRollText_(
@@ -2469,6 +2467,14 @@ function getRollLog(limit) {
     isAdmin:
       userInfo.isAdmin
   };
+}
+
+function getAdminRollLog(limit) {
+  const userInfo = getCurrentUserInfo();
+  if (!userInfo.isAdmin) {
+    throw new Error('Полный лог доступен только администратору.');
+  }
+  return getRollLog(limit);
 }
 
 

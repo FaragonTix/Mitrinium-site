@@ -32,7 +32,7 @@ test("клиентские скрипты редактора синтаксич�
   }
 });
 
-test("памятка содержит актуальные правила 0.5.6 и доступна отдельным режимом", async () => {
+test("памятка содержит актуальные правила 0.5.8 и доступна отдельным режимом", async () => {
   const [index, core, view, styles] = await Promise.all([
     readFile(new URL("../apps-script-source/Index.html", import.meta.url), "utf8"),
     readFile(new URL("../apps-script-source/ScriptsCore.html", import.meta.url), "utf8"),
@@ -42,14 +42,21 @@ test("памятка содержит актуальные правила 0.5.6 
 
   assert.match(index, /id="referenceModeButton"/);
   assert.match(core, /'reference'/);
-  assert.match(view, /редакция 0\.5\.6/);
+  assert.match(view, /редакция 0\.5\.8/);
   assert.match(view, /d4 \+ d6 \+ d8/);
+  assert.match(view, /Порог Защиты \(ПЗ\)/);
   assert.match(view, /ПЗ цели \+ текущая Т оружия/);
   assert.match(view, /Короткий отдых[\s\S]*?d6 Тела/);
   assert.match(view, /базовая Т 3 → максимум Т 6/);
   assert.match(view, /Нормальная 0 ЭФ → Пониженная −2 ЭФ → Недостаточная −5 ЭФ/);
   assert.match(view, /Пороховое оружие[\s\S]*?40–100 ф/);
   assert.match(view, /Броня 4 \/ 5[\s\S]*?140 \/ 300 ф/);
+  assert.match(view, /2–5[\s\S]*?Средняя[\s\S]*?6–10[\s\S]*?Дальняя/);
+  assert.match(view, /Метательное:[\s\S]*?остальных дистанциях штрафа нет/);
+  assert.match(view, /Карабин \/ мушкет \/ ружьё:[\s\S]*?соседний −2 ЭФ[\s\S]*?дальняя −1 ЭФ/);
+  assert.match(view, /Безоружная и импровизированная атака[\s\S]*?\+1 к ЭФ/);
+  assert.doesNotMatch(view, /Безоружная и импровизированная атака[\s\S]{0,80}?\+1 к урону/);
+  assert.doesNotMatch(view, /средняя \+2 Т, дальняя недоступна/);
   assert.doesNotMatch(view, /<details[^>]*\sopen(?:\s|>)/);
   const restIndex = view.indexOf("<h2>Отдых и починка</h2>");
   const extendedIndex = view.indexOf("<h2>Протяжённые действия</h2>");
@@ -700,6 +707,8 @@ test("интерфейс бросков использует новые дейс
   assert.match(scripts, /mitriniumRerollEfficiencyDie/);
   assert.match(scripts, /roll-event-badge complication/);
   assert.match(scripts, /roll-event-badge breakthrough/);
+  assert.match(scripts, /class="roll-die-type">d\$\{rollEscapeHtml\(die\.sides\)\}/);
+  assert.match(scripts, /defaultEfficiencyRollTitle\(components\)/);
   assert.doesNotMatch(`${view}\n${scripts}`, /замен(?:а|ить).*на 4/i);
 });
 
@@ -737,6 +746,8 @@ test("опции общего лога находятся в панели сох
   assert.match(savingPanel, /id="combatLogRolls"/);
   assert.match(savingPanel, /id="combatLogResources"/);
   assert.match(savingPanel, /id="combatLogReactions"/);
+  assert.match(savingPanel, /id="combatLogRounds"/);
+  assert.match(savingPanel, /id="combatLogInitiativeNotifications"/);
   assert.match(savingPanel, /id="combatLogVisibleToPlayers"/);
   assert.match(savingPanel, /Показывать записи калькулятора игрокам/);
   assert.match(savingPanel, /Изменения Тела и Нерва врагов/);
@@ -756,12 +767,19 @@ test("трекер инициативы сортируется только вр
   ]);
 
   assert.match(calculator, /onclick="sortInitiative\(\)"[^>]*>Отсортировать/);
+  assert.match(calculator, /id="screen-initiative"/);
+  assert.match(calculator, /id="tab-initiative"/);
   assert.match(calculator, /id="roundPhaseLabel"[^>]*>Передвижение/);
   assert.match(calculator, /onclick="advanceInitiativePhase\(\)"[^>]*>Перейти к действиям/);
+  assert.match(calculator, /onclick="nextRound\(\)"[^>]*>Следующий раунд/);
+  assert.match(calculator, /id="initiativeAutoAdvance"[\s\S]*?setInitiativeAutoAdvance/);
   assert.match(calculator, /id="enemyGrid"/);
   assert.match(calculator, /id="enemyDetail"/);
   assert.match(calculatorScripts, /function sortInitiative\(\)/);
   assert.match(calculatorScripts, /function advanceInitiativePhase\(\)/);
+  assert.match(calculatorScripts, /function setInitiativeAutoAdvance\(checked\)/);
+  assert.match(calculatorScripts, /state\.initiative\.autoAdvance&&current===list\.length-1[\s\S]*?advanceInitiativePhase\(\)/);
+  assert.match(calculatorScripts, /allMovementCompleted[\s\S]*?every\(participant=>state\.initiative\.statuses\[participant\.id\]\?\.moved\)[\s\S]*?advanceInitiativePhase\(\)/);
   assert.match(calculatorScripts, /phase:'movement'/);
   assert.match(calculatorScripts, /statuses:\{\}/);
   assert.match(calculatorScripts, /toggleInitiativeStatus/);
@@ -779,6 +797,8 @@ test("трекер инициативы сортируется только вр
   assert.match(calculatorStyles, /\.combat-enemy-workspace/);
   assert.match(calculatorStyles, /\.enemy-summary-card\.selected/);
   assert.match(calculatorStyles, /\.initiative-statuses/);
+  assert.match(calculatorStyles, /\.initiative-status\.movement\.completed[\s\S]*?background:#2d6f9e/);
+  assert.match(calculatorStyles, /grid-template-columns:minmax\(560px,1\.45fr\) minmax\(280px,\.65fr\)/);
 });
 
 test("у Нерва нет крупного шага −5, а у Тела он сохранён", async () => {
@@ -789,6 +809,8 @@ test("у Нерва нет крупного шага −5, а у Тела он �
 
   assert.match(viewerScripts, /key === 'currentBody'/);
   assert.match(viewerScripts, /changeViewerStateValue\('\$\{key\}', -5\)/);
+  assert.match(viewerScripts, /onclick="restoreAllViewerState\(\)"[^>]*>Восстановить всё/);
+  assert.match(viewerScripts, /function restoreAllViewerState\(\)[\s\S]*?currentBody = maximums\.currentBody[\s\S]*?currentArmor = Math\.max/);
 });
 
 test("игрок отслеживает передвижение, реакцию и действие в режиме бросков", async () => {
@@ -800,6 +822,7 @@ test("игрок отслеживает передвижение, реакцию
   ]);
 
   assert.match(rollsView, /id="rollMovementState"/);
+  assert.match(rollsView, />Движение —</);
   assert.match(rollsView, /id="rollReactionState"/);
   assert.match(rollsView, /id="rollActionState"/);
   assert.match(rollsView, /onclick="resetRollTurnTracker\(\)"/);
@@ -807,9 +830,12 @@ test("игрок отслеживает передвижение, реакцию
   assert.match(rollsScripts, /markViewerStateUnsaved\(\)/);
   assert.match(viewerScripts, /turnTracker: normalizeViewerTurnTracker/);
   assert.match(styles, /\.roll-turn-tracker-buttons/);
+  assert.match(styles, /#rollMovementState\.available[\s\S]*?background: #d7eaf7/);
+  assert.match(styles, /\.roll-component-group:not\(:first-child\)::before[\s\S]*?border-left: 1px dashed/);
+  assert.match(styles, /\.roll-component-skill-list[\s\S]*?border-top: 4px solid/);
 });
 
-test("калькулятор показывает общий лог бросков", async () => {
+test("калькулятор показывает административный лог на экране инициативы", async () => {
   const [calculator, calculatorScripts, calculatorStyles] = await Promise.all([
     readFile(new URL("../calculator-script-source/Index.html", import.meta.url), "utf8"),
     readFile(new URL("../calculator-script-source/Script.html", import.meta.url), "utf8"),
@@ -817,11 +843,29 @@ test("калькулятор показывает общий лог броско
   ]);
 
   assert.match(calculator, /id="calculatorRollLogList"/);
-  assert.match(calculator, /Общий лог бросков/);
-  assert.match(calculatorScripts, /serverCall\('mitriniumGetRollLog',100\)/);
+  assert.match(calculator, /Общий лог/);
+  assert.match(calculatorScripts, /serverCall\('mitriniumGetAdminRollLog',100\)/);
   assert.match(calculatorScripts, /function renderCalculatorRollLog\(entries\)/);
-  assert.match(calculatorScripts, /if\(state\.currentScreen==='combat'\)refreshCalculatorRollLog\(true\)/);
+  assert.match(calculatorScripts, /if\(state\.currentScreen==='initiative'\)refreshCalculatorRollLog\(true\)/);
+  assert.match(calculatorStyles, /\.initiative-screen-layout/);
   assert.match(calculatorStyles, /\.combat-roll-log-entry/);
+});
+
+test("события раунда и адресные уведомления игроков подключены к логу", async () => {
+  const [calculatorScripts, editor, rollsScripts] = await Promise.all([
+    readFile(new URL("../calculator-script-source/Script.html", import.meta.url), "utf8"),
+    readFile(new URL("../apps-script-source/Index.html", import.meta.url), "utf8"),
+    readFile(new URL("../apps-script-source/RollsScripts.html", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(calculatorScripts, /logRoundPhaseEvent\('round-log'/);
+  assert.match(calculatorScripts, /logRoundPhaseEvent\('phase-change'/);
+  assert.match(calculatorScripts, /function notifyRealPlayersAboutRound\(\)/);
+  assert.match(calculatorScripts, /function notifyActiveRealPlayer\(id\)/);
+  assert.match(calculatorScripts, /visibleToPlayers:true/);
+  assert.match(editor, /id="turnNotification"/);
+  assert.match(rollsScripts, /\['round-start', 'initiative-start'\]\.includes\(eventKind\)/);
+  assert.match(rollsScripts, /startTurnNotificationPolling\(\)/);
 });
 
 test("выбор куба для переброса остаётся компактным", async () => {

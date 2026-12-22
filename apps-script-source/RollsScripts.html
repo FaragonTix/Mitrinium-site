@@ -2,6 +2,7 @@
   let rollLogIsAdmin = false;
   let rollLogTimer = null;
   let rollLogEntries = [];
+  let turnNotificationTimer = null;
 
   let rollEditorMode = 'select';
   let latestEfficiencyRoll = null;
@@ -86,7 +87,7 @@
   function renderRollTurnTracker() {
     const tracker = getRollTurnTracker();
     const controls = [
-      { id: 'rollMovementState', key: 'moved', label: 'Передвижение', active: tracker.moved, activeText: '✓', inactiveText: '—' },
+      { id: 'rollMovementState', key: 'moved', label: 'Движение', active: tracker.moved, activeText: '✓', inactiveText: '—' },
       { id: 'rollReactionState', key: 'reaction', label: 'Реакция', active: tracker.reaction, activeText: '+', inactiveText: '−' },
       { id: 'rollActionState', key: 'action', label: 'Действие', active: tracker.action, activeText: '+', inactiveText: '−' }
     ];
@@ -116,6 +117,66 @@
     tracker.action = true;
     markViewerStateUnsaved();
     renderRollTurnTracker();
+  }
+
+  function turnNotificationStorageKey(characterId) {
+    return 'mitrinium_turn_notifications_v1:' + String(characterId || '');
+  }
+
+  function readSeenTurnNotifications(characterId) {
+    try {
+      const values = JSON.parse(localStorage.getItem(turnNotificationStorageKey(characterId)) || '[]');
+      return Array.isArray(values) ? values.slice(-100) : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function closeTurnNotification() {
+    document.getElementById('turnNotification')?.classList.add('hidden');
+  }
+
+  function refreshTurnNotifications() {
+    if (!currentCharacterId || !['view', 'rolls'].includes(appMode)) return;
+    const characterId = String(currentCharacterId);
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (String(currentCharacterId || '') !== characterId) return;
+        const seen = readSeenTurnNotifications(characterId);
+        const seenSet = new Set(seen);
+        const cutoff = Date.now() - 10 * 60 * 1000;
+        const notifications = (result?.entries || []).filter(function(entry) {
+          const eventKind = entry?.details?.eventKind;
+          const timestamp = new Date(entry?.timestamp).getTime();
+          return String(entry?.characterId || '') === characterId &&
+            ['round-start', 'initiative-start'].includes(eventKind) &&
+            !seenSet.has(entry.id) && Number.isFinite(timestamp) && timestamp >= cutoff;
+        }).reverse();
+        if (!notifications.length) return;
+
+        const panel = document.getElementById('turnNotification');
+        const messages = document.getElementById('turnNotificationMessages');
+        if (!panel || !messages) return;
+        messages.innerHTML = notifications.map(function(entry) {
+          return '<p>' + rollEscapeHtml(entry.title || 'Новое событие боя') + '</p>';
+        }).join('');
+        panel.classList.remove('hidden');
+        try {
+          localStorage.setItem(
+            turnNotificationStorageKey(characterId),
+            JSON.stringify(seen.concat(notifications.map(function(entry) { return entry.id; })).slice(-100))
+          );
+        } catch (error) {
+          // Уведомление уже показано; недоступный localStorage не блокирует интерфейс.
+        }
+      })
+      .withFailureHandler(function() {})
+      .mitriniumGetRollLog(100);
+  }
+
+  function startTurnNotificationPolling() {
+    if (turnNotificationTimer) return;
+    turnNotificationTimer = window.setInterval(refreshTurnNotifications, 6000);
   }
 
   function applyCharacterControlMethodToRoll() {
@@ -757,6 +818,13 @@
     ];
   }
 
+  function defaultEfficiencyRollTitle(components) {
+    return (components || [])
+      .map(function(component) { return String(component?.label || '').trim(); })
+      .filter(Boolean)
+      .join('+') || 'Бросок эффективности';
+  }
+
   /* =========================
      Режим интерфейса
   ========================= */
@@ -1088,7 +1156,7 @@
       title:
         document.getElementById(
           'rollTitle'
-        )?.value.trim() || '',
+        )?.value.trim() || defaultEfficiencyRollTitle(components),
 
       sceneKey:
         document.getElementById(
@@ -1484,11 +1552,7 @@
             : `
               <small>
                 ${rollEscapeHtml(
-                  die.source ||
-                  (
-                    'd' +
-                    die.sides
-                  )
+                  die.source || 'Куб'
                 )}
               </small>
             `;
@@ -1527,6 +1591,8 @@
                 : ''
             }
           >
+            <span class="roll-die-type">d${rollEscapeHtml(die.sides)}</span>
+
             <strong>
               ${rollEscapeHtml(
                 die.value
@@ -2189,6 +2255,7 @@
       setRollEditorMode('select');
       applyCharacterControlMethodToRoll();
       startRollLogPolling();
+      startTurnNotificationPolling();
     }
   );
 </script>

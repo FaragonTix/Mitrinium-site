@@ -390,7 +390,10 @@
       </section>
 
       <section class="viewer-card">
-        <h3>Состояние</h3>
+        <div class="viewer-card-title-row">
+          <h3>Состояние</h3>
+          <button type="button" class="equipment-button viewer-restore-all-button" onclick="restoreAllViewerState()">Восстановить всё</button>
+        </div>
 
         <div class="viewer-state-grid">
           ${renderStateCounter(
@@ -1099,6 +1102,20 @@
         }).join('')}
       </div>
     `;
+  }
+
+  function restoreAllViewerState() {
+    const character = getViewerCharacter();
+    if (!viewerState || !character) return;
+
+    const maximums = getViewerResourceMaximums(character);
+    viewerState.currentBody = maximums.currentBody;
+    viewerState.currentMainNerve = maximums.currentMainNerve;
+    viewerState.currentBonusNerve = maximums.currentBonusNerve;
+    viewerState.currentArmor = Math.max(0, NumberOrDefault(viewerState.maxArmor, 0));
+
+    markViewerStateUnsaved();
+    renderCharacterViewer();
   }
 
   function renderViewerAbility(ability) {

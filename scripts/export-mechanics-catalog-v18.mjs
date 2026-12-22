@@ -90,12 +90,18 @@ export function normalizeV18Mechanic(rawMechanic = {}) {
 }
 
 function exportEntry(type, item, descriptionKey) {
+  const mechanic = normalizeV18Mechanic(item.mechanic);
+  if (item.poolModifier !== undefined && mechanic.pool_delta === undefined) mechanic.pool_delta = Number(item.poolModifier) || 0;
+  if (item.damageStep !== undefined && mechanic.damage_step === undefined) mechanic.damage_step = Number(item.damageStep) || 0;
+  if (item.penetrating && mechanic.penetration_bonus === undefined) mechanic.penetration_bonus = 1;
   return {
     id: item.id,
     type,
     name: item.name,
     description: String(item[descriptionKey] || ""),
-    ...normalizeV18Mechanic(item.mechanic),
+    ...(item.range ? { range: String(item.range) } : {}),
+    ...(item.category ? { category: String(item.category) } : {}),
+    ...mechanic,
   };
 }
 
@@ -108,6 +114,7 @@ function validateCatalog(catalog) {
     for (const item of catalog.specials[type]) {
       if (!item.kind || !Number.isFinite(item.uses)) errors.push(`${item.id}: invalid special`);
       if (item.ultimate === true && item.uses < 1) errors.push(`${item.id}: unlimited ultimate`);
+      if (item.ultimate === true && item.difficulty_contribution !== "ignored") errors.push(`${item.id}: ultimate affects difficulty`);
       if (item.kind === "multiattack") {
         const multi = item.multiattack;
         if (!multi || !Number.isInteger(multi.attacks) || multi.attacks < 2) errors.push(`${item.id}: invalid multiattack attacks`);
@@ -145,6 +152,11 @@ export async function buildMechanicsCatalogV18() {
         heavy_fight_rounds_max: 7,
         pathological_rounds_over: 10,
         role: "quality_guardrail",
+      },
+      ultimate: {
+        difficulty_contribution: "ignored",
+        affects_generator_objective: false,
+        availability: "one_use_tactical_action",
       },
     },
     actions: {},

@@ -14,8 +14,9 @@
   <nav class="screen-tabs" aria-label="Разделы приложения">
     <button id="tab-players" class="tab active" onclick="showScreen('players')">1. Игроки</button>
     <button id="tab-prep" class="tab" onclick="showScreen('prep')">2. Противники</button>
-    <button id="tab-combat" class="tab" onclick="showScreen('combat')">3. Бой</button>
-    <button id="tab-bestiary" class="tab" onclick="showScreen('bestiary')">4. Библиотека</button>
+    <button id="tab-initiative" class="tab" onclick="showScreen('initiative')">3. Инициатива</button>
+    <button id="tab-combat" class="tab" onclick="showScreen('combat')">4. Бой</button>
+    <button id="tab-bestiary" class="tab" onclick="showScreen('bestiary')">5. Библиотека</button>
     <a href="https://script.google.com/macros/s/AKfycbzwapvTbhyXmOMwoHRTPZxosuGLzyr-7tflL_anmSgxLxkZi6RM7xgf5SAyxiPJxBna/exec">Генератор тайлов</a>
   </nav>
 </header>
@@ -152,15 +153,56 @@
     </div>
   </section>
 
+  <section id="screen-initiative" class="screen">
+    <div class="initiative-screen-layout">
+      <section class="panel initiative-screen-tracker">
+        <div class="toolbar compact initiative-heading">
+          <div>
+            <h2 class="no-margin">Инициатива</h2>
+            <div class="help">Раунд состоит из фаз передвижения и действий.</div>
+          </div>
+          <button class="small" onclick="sortInitiative()">Отсортировать</button>
+        </div>
+        <div class="round-box">
+          <span>Раунд <span id="roundNumber">1</span></span>
+          <small id="roundPhaseLabel">Передвижение</small>
+        </div>
+        <div id="activeTurnLabel" class="active-turn">Ход ещё не начат.</div>
+        <label class="initiative-auto-advance">
+          <input id="initiativeAutoAdvance" type="checkbox" onchange="setInitiativeAutoAdvance(this.checked)">
+          <span>Автоматически менять фазу и раунд после последнего участника</span>
+        </label>
+        <div id="initiativeList" class="initiative-list"></div>
+        <div class="buttons vertical">
+          <button class="primary" onclick="nextInitiativeTurn()">Следующий ход</button>
+          <button id="initiativePhaseButton" onclick="advanceInitiativePhase()">Перейти к действиям</button>
+          <button onclick="nextRound()">Следующий раунд</button>
+          <button onclick="resetInitiative()">Сбросить инициативу</button>
+          <button onclick="addPlayer()">+ Добавить игрока</button>
+        </div>
+      </section>
+
+      <section class="panel initiative-log-panel">
+        <div class="toolbar compact">
+          <div>
+            <h2 class="no-margin">Общий лог</h2>
+            <div class="help">Административный режим показывает в том числе скрытые от игроков записи.</div>
+          </div>
+          <button class="small" onclick="refreshCalculatorRollLog(false)">Обновить</button>
+        </div>
+        <div id="calculatorRollLogStatus" class="help" aria-live="polite"></div>
+        <div id="calculatorRollLogList" class="combat-roll-log-list">
+          <div class="empty">Лог ещё не загружен.</div>
+        </div>
+      </section>
+    </div>
+  </section>
+
   <section id="screen-combat" class="screen">
     <div class="combat-layout">
       <aside class="combat-sidebar">
         <section class="panel">
           <div class="toolbar compact"><h2 class="no-margin">Бой</h2><button class="small" onclick="showScreen('prep')">← Противники</button></div>
-          <div class="round-box">
-            <span>Раунд <span id="roundNumber">1</span></span>
-            <small id="roundPhaseLabel">Передвижение</small>
-          </div>
           <div id="encounterMeta" class="help"></div>
           <label class="top-gap">ПЗ выбранной цели
             <input id="combatTargetPz" type="number" min="2" max="20" value="4" oninput="setCombatTargetPz(this.value)">
@@ -169,21 +211,6 @@
           <div class="buttons vertical">
             <button onclick="resetRoundReactions()">Вернуть реакции</button>
             <button class="danger" onclick="resetEncounterResources()">Восстановить врагов</button>
-          </div>
-        </section>
-
-        <section class="panel">
-          <div class="toolbar compact initiative-heading">
-            <h2 class="no-margin">Инициатива</h2>
-            <button class="small" onclick="sortInitiative()">Отсортировать</button>
-          </div>
-          <div id="activeTurnLabel" class="active-turn">Ход ещё не начат.</div>
-          <div id="initiativeList" class="initiative-list"></div>
-          <div class="buttons vertical">
-            <button class="primary" onclick="nextInitiativeTurn()">Следующий ход</button>
-            <button id="initiativePhaseButton" onclick="advanceInitiativePhase()">Перейти к действиям</button>
-            <button onclick="resetInitiative()">Сбросить инициативу</button>
-            <button onclick="addPlayer()">+ Добавить игрока</button>
           </div>
         </section>
 
@@ -210,6 +237,8 @@
             <label class="logging-toggle"><input id="combatLogRolls" type="checkbox" onchange="setCombatLogOption('rolls',this.checked)"> <span>Броски врагов: атаки, Контроль и защита</span></label>
             <label class="logging-toggle"><input id="combatLogResources" type="checkbox" onchange="setCombatLogOption('resources',this.checked)"> <span>Изменения Тела и Нерва врагов</span></label>
             <label class="logging-toggle"><input id="combatLogReactions" type="checkbox" onchange="setCombatLogOption('reactions',this.checked)"> <span>Использование реакций врагами</span></label>
+            <label class="logging-toggle"><input id="combatLogRounds" type="checkbox" onchange="setCombatLogOption('rounds',this.checked)"> <span>Начало раунда и смена фазы</span></label>
+            <label class="logging-toggle"><input id="combatLogInitiativeNotifications" type="checkbox" onchange="setCombatLogOption('initiativeNotifications',this.checked)"> <span>Уведомлять реальных игроков о новом раунде и их инициативе</span></label>
             <label class="logging-toggle logging-visibility"><input id="combatLogVisibleToPlayers" type="checkbox" onchange="setCombatLogOption('visibleToPlayers',this.checked)"> <span>Показывать записи калькулятора игрокам</span></label>
             <p class="help">Если последняя опция выключена, записи калькулятора видны только администраторам в общем логе «Бросков» и его экспорте.</p>
           </div>
@@ -230,19 +259,6 @@
           <div id="enemyDetail" class="enemy-detail"><div class="empty">Выберите противника в списке.</div></div>
         </div>
 
-        <section class="combat-roll-log-section">
-          <div class="toolbar compact">
-            <div>
-              <h2 class="no-margin">Общий лог бросков</h2>
-              <div class="help">Тот же журнал, который отображается игрокам в режиме «Броски».</div>
-            </div>
-            <button class="small" onclick="refreshCalculatorRollLog(false)">Обновить</button>
-          </div>
-          <div id="calculatorRollLogStatus" class="help" aria-live="polite"></div>
-          <div id="calculatorRollLogList" class="combat-roll-log-list">
-            <div class="empty">Лог ещё не загружен.</div>
-          </div>
-        </section>
       </section>
     </div>
   </section>

@@ -67,12 +67,26 @@ test("ultimate metadata экспортируется без скрытого dam
   const ultimates = Object.values(data.specials).flat().filter((item) => item.ultimate === true);
   assert.ok(ultimates.length >= 1);
   assert.ok(ultimates.every((item) => item.uses >= 1));
+  assert.ok(ultimates.every((item) => item.difficulty_contribution === "ignored"));
   assert.ok(ultimates.every((item) => item.ultimate_multiplier === undefined));
   const crush = ultimates.find((item) => item.id === "beast_special_crush");
   assert.deepEqual(
-    { damage_step: crush.damage_step, penetration_bonus: crush.penetration_bonus },
-    { damage_step: 1, penetration_bonus: 1 },
+    { pool_delta: crush.pool_delta, damage_step: crush.damage_step, penetration_bonus: crush.penetration_bonus },
+    { pool_delta: 1, damage_step: 2, penetration_bonus: 1 },
   );
+});
+
+test("Касание зарезервировано для усиленных одноразовых ultimate actions", async () => {
+  const data = await artifact();
+  const touch = Object.values(data.actions).flat().filter((item) => item.range === "Касание");
+  assert.ok(touch.length >= TYPES.length);
+  assert.ok(TYPES.every((type) => touch.some((item) => item.type === type)), "каждому типу нужен touch ultimate");
+  for (const item of touch) {
+    assert.equal(item.ultimate, true, item.id);
+    assert.equal(item.uses, 1, item.id);
+    assert.ok(item.pool_delta >= 1, item.id);
+    assert.ok(item.damage_step >= 2 || item.bonus_damage, item.id);
+  }
 });
 
 test("multiattack metadata сохраняет независимые rolls и targeting", async () => {
@@ -93,4 +107,10 @@ test("enemy Nerve и pacing остаются runtime policy, а не generator s
   assert.deepEqual(data.runtime_contract.enemy_nerve.never_spend_for, ["hindrance_to_normal", "already_advantage"]);
   assert.deepEqual(data.runtime_contract.generator_axes, ["party_win_probability", "mean_pc_ko_fraction"]);
   assert.equal(data.runtime_contract.pacing.role, "quality_guardrail");
+  assert.equal(data.runtime_contract.ultimate.affects_generator_objective, false);
+});
+
+test("production encounter difficulty не использует ultimate metadata", async () => {
+  const generator = await readFile(new URL("../src/client/calculator-v8/encounter-generator.js", import.meta.url), "utf8");
+  assert.doesNotMatch(generator, /ultimate|difficulty_contribution|difficultyContribution/);
 });

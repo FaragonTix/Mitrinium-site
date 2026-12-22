@@ -65,6 +65,14 @@
       Этот персонаж не закончен
     </div>
 
+    <section id="turnNotification" class="turn-notification hidden" role="alert" aria-live="assertive">
+      <div>
+        <strong>Бой</strong>
+        <div id="turnNotificationMessages"></div>
+      </div>
+      <button type="button" aria-label="Закрыть уведомление" onclick="closeTurnNotification()">×</button>
+    </section>
+
     <main class="app-content">
       <!-- =========================
            РЕДАКТОР

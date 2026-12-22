@@ -446,22 +446,14 @@ function prepareLibrary(library, settings, random) {
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push({ entry, order: random() });
   });
-  const tuningSpread = (items) => {
-    // Candidate coverage is based on authored/tuning distance, never on the
-    // informational BS index. Outcome difficulty is decided only by V15.
-    const sorted = [...items].sort((a, b) => a.entry.deviation - b.entry.deviation || a.order - b.order);
-    if (sorted.length < 3) return sorted;
-    const indices = [Math.floor((sorted.length - 1) / 2), 0, sorted.length - 1];
-    for (let denominator = 4; indices.length < sorted.length; denominator *= 2) {
-      for (let numerator = 1; numerator < denominator && indices.length < sorted.length; numerator += 2) {
-        indices.push(Math.round((sorted.length - 1) * numerator / denominator));
-      }
-    }
-    return [...new Set(indices)].map((index) => sorted[index]);
-  };
-  const groups = [...buckets.values()].map(tuningSpread);
+  // Keep all identities. Ordering remains deterministic for a seed and is
+  // stratified by archetype, but no tuning/similarity score can remove a baseId.
+  const groups = [...buckets.values()].map((items) => [...items].sort((a, b) => a.entry.deviation - b.entry.deviation || a.order - b.order));
   const selected = [];
-  const baseLimit = Math.min(eligible.length, Math.max(groups.length, settings.candidateLimit));
+  // Base identities are never subject to candidateLimit. The caller already
+  // filtered the library by creature type/class; every remaining pregen must
+  // reach the adaptive stage before any beam pruning happens.
+  const baseLimit = eligible.length;
   for (let depth = 0; selected.length < baseLimit && groups.some((group) => group[depth]); depth += 1) {
     for (const group of groups) {
       if (group[depth]) selected.push(group[depth].entry);
@@ -531,11 +523,11 @@ function adaptiveNeighbours(entries) {
   return neighbours;
 }
 
-function adaptiveTuneNode(node, settings, evaluateEntries, random) {
+function adaptiveTuneNode(node, settings, evaluateEntries, random, { iterations = ADAPTIVE_TUNING_ITERATIONS, beamWidth = ADAPTIVE_TUNING_BEAM } = {}) {
   if (!node.evaluation) return node;
   let best = node;
   let beam = [node];
-  for (let iteration = 0; iteration < ADAPTIVE_TUNING_ITERATIONS; iteration += 1) {
+  for (let iteration = 0; iteration < iterations; iteration += 1) {
     const next = new Map();
     for (const source of beam) {
       for (const entries of adaptiveNeighbours(source.entries)) {
@@ -551,7 +543,7 @@ function adaptiveTuneNode(node, settings, evaluateEntries, random) {
       }
     }
     if (!next.size) break;
-    beam = [...next.values()].sort((a, b) => a.score - b.score || a.tie - b.tie).slice(0, ADAPTIVE_TUNING_BEAM);
+    beam = [...next.values()].sort((a, b) => a.score - b.score || a.tie - b.tie).slice(0, beamWidth);
     if (beam[0].score < best.score) best = beam[0];
   }
   return best;
@@ -575,10 +567,17 @@ export function generateEncounterOptions({ library, locked = [], settings: rawSe
   const settings = normalizeGeneratorSettings(rawSettings);
   const random = seededRandom(settings.seed);
   const prepared = prepareLibrary(array(library), settings, random);
-  const candidates = prepared.candidates;
+  let candidates = prepared.candidates;
   const lockedEntries = array(locked).map((entry, index) => makeLibraryEntry({ ...entry, usage: "exact" }, index));
   const diagnostics = [];
-  const diagnosticCounts = { candidateVariants: prepared.candidateVariants, structuralCandidates: 0, v15Evaluations: 0, finalAccepted: 0 };
+  const diagnosticCounts = {
+    identityCandidates: new Set(candidates.map((entry) => entry.baseId || entry.id)).size,
+    identityTuningAttempts: 0,
+    candidateVariants: prepared.candidateVariants,
+    structuralCandidates: 0,
+    v15Evaluations: 0,
+    finalAccepted: 0,
+  };
   const result = (options) => ({ settings, options, diagnostics, diagnosticCounts, evaluatedCount: diagnosticCounts.v15Evaluations });
   if (!candidates.length && !lockedEntries.length) {
     diagnostics.push("Нет NPC выбранного типа или класса.");
@@ -599,6 +598,22 @@ export function generateEncounterOptions({ library, locked = [], settings: rawSe
     return evaluated.get(key);
   };
   const fastPath = outcomeTargetsUnrestricted(settings);
+  if (!fastPath) {
+    // Give every base identity a target-aware numeric attempt before the
+    // composition beam is allowed to discard it. Two greedy steps keep this
+    // coverage cheap enough for all 25 pregens of a selected creature type.
+    candidates = candidates.map((candidate) => {
+      const evaluation = evaluateEntries([candidate]);
+      if (!evaluation) return candidate;
+      diagnosticCounts.identityTuningAttempts += 1;
+      return adaptiveTuneNode({
+        entries: [candidate],
+        evaluation,
+        score: scoredObjective(evaluation.prediction, settings, [candidate]),
+        tie: random(),
+      }, settings, evaluateEntries, random, { iterations: 2, beamWidth: 1 }).entries[0];
+    });
+  }
   const finalNodes = [];
   for (let desired = Math.max(settings.count.min, lockedEntries.length); desired <= settings.count.max; desired += 1) {
     if (!structurallyCompletable(lockedEntries, candidates, desired, settings)) continue;
@@ -690,30 +705,67 @@ export function replaceGeneratedSlot({ entries, index, library, settings, evalua
   if (!target || target.locked || target.source === "locked") {
     return { option: null, diagnostics: ["Заблокированный слот нельзя заменить."] };
   }
-  const locked = current.filter((_, itemIndex) => itemIndex !== index).map((entry) => ({ ...entry, usage: "exact", source: "locked" }));
-  const alternatives = array(library).filter((entry) => String(entry.baseId || entry.id) !== String(target.baseId || target.id));
-  const result = generateEncounterOptions({
-    library: alternatives.length ? alternatives : library,
-    locked,
-    settings: { ...settings, seed: (Number(settings?.seed) || 1) + 1, count: { mode: "exact", exact: current.length }, topN: 1 },
-    evaluate,
-  });
-  const found = result.options[0];
-  if (!found) return { option: null, diagnostics: result.diagnostics };
-  // generateEncounterOptions always keeps locked entries first and appends the
-  // newly selected candidate, even when it duplicates another locked identity.
-  const replacement = found.entries.at(-1);
-  if (!replacement) return { option: null, diagnostics: ["Замена для выбранного слота не найдена."] };
-  const reordered = [...current];
-  reordered[index] = replacement;
-  const evaluation = evaluate(reordered.map((entry) => entry.profile));
-  return {
-    option: {
-      ...found,
-      entries: reordered,
+  const normalized = normalizeGeneratorSettings({ ...settings, count: { mode: "exact", exact: current.length }, topN: 1 });
+  const random = seededRandom((Number(normalized.seed) || 1) + 1);
+  const alternatives = array(library)
+    .map(makeLibraryEntry)
+    .filter((entry) => String(entry.baseId || entry.id) !== String(target.baseId || target.id));
+  const identityCandidates = new Set(alternatives.map((entry) => entry.baseId || entry.id)).size;
+  const evaluated = new Map();
+  const evaluateEntries = (candidateEntries) => {
+    const key = canonicalIdentity(candidateEntries);
+    if (!evaluated.has(key)) {
+      if (evaluated.size >= MAX_PREDICTOR_EVALUATIONS) return null;
+      evaluated.set(key, evaluate(candidateEntries.map((entry) => entry.profile)));
+    }
+    return evaluated.get(key);
+  };
+  // First evaluate every alternative once, with every other slot frozen.
+  // Only after all baseIds were represented do we spend the remaining budget
+  // on target-aware local tuning for each replacement identity.
+  const seeds = [];
+  for (const candidate of alternatives) {
+    const candidateEntries = current.map((entry, itemIndex) => itemIndex === index
+      ? candidate
+      : { ...entry, usage: "exact", source: "locked" });
+    if (!finalStructuralAllowed(candidateEntries, { ...normalized, slots: [] })) continue;
+    const evaluation = evaluateEntries(candidateEntries);
+    if (!evaluation) break;
+    seeds.push({
+      entries: candidateEntries,
       evaluation,
-      score: scoredObjective(evaluation.prediction, normalizeGeneratorSettings(settings), reordered),
-    },
-    diagnostics: result.diagnostics,
+      score: scoredObjective(evaluation.prediction, normalized, candidateEntries),
+      tie: random(),
+    });
+  }
+  const pool = [];
+  for (const seed of seeds) {
+    const tuned = adaptiveTuneNode(seed, normalized, evaluateEntries, random, { iterations: ADAPTIVE_TUNING_ITERATIONS, beamWidth: 1 });
+    const targetError = objectiveScore(tuned.evaluation.prediction, normalized);
+    if (targetError > MAX_ACCEPTABLE_TARGET_ERROR) continue;
+    pool.push({
+      entries: tuned.entries,
+      evaluation: tuned.evaluation,
+      score: tuned.score,
+      targetError,
+      pregenDeviation: pregenDeviation(tuned.entries),
+      identity: canonicalIdentity(tuned.entries),
+      signature: structuralSignature(tuned.entries),
+      status: {
+        win: presetTargetStatus(tuned.evaluation.prediction.party_win_probability, normalized.targets.win),
+        ko: presetTargetStatus(tuned.evaluation.prediction.mean_pc_ko_fraction, normalized.targets.ko),
+        rounds: targetStatus(tuned.evaluation.prediction.mean_rounds, normalized.targets.rounds),
+        body: targetStatus(tuned.evaluation.prediction.mean_party_body_loss_fraction, normalized.targets.body),
+      },
+    });
+  }
+  const diagnosticCounts = { identityCandidates, identityTuningAttempts: seeds.length, v15Evaluations: evaluated.size, validReplacements: pool.length };
+  if (!pool.length) return { option: null, diagnostics: ["Замена для выбранного слота не найдена в допустимом диапазоне сложности."], diagnosticCounts };
+  pool.sort((a, b) => a.signature.localeCompare(b.signature));
+  const selected = pool[Math.floor(random() * pool.length)];
+  return {
+    option: selected,
+    diagnostics: selected.targetError > 0 ? ["Точного совпадения не найдено; выбрана допустимая ближайшая замена."] : [],
+    diagnosticCounts,
   };
 }

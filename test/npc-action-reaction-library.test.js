@@ -61,6 +61,27 @@ test("active specials/reactions имеют mechanic metadata, а caps закре
   assert.match(script, /Math\.min\(2,count\)/);
 });
 
+test("touch range используется только одноразовыми усиленными ultimate actions", async () => {
+  const { attacks } = await libraries();
+  const touch = flat(attacks).filter((item) => item.range === "Касание");
+  assert.ok(touch.length >= 5);
+  for (const item of touch) {
+    assert.equal(item.uses, 1, item.id);
+    assert.equal(item.mechanic?.ultimate, true, item.id);
+    assert.equal(item.mechanic?.difficultyContribution, "ignored", item.id);
+    assert.ok(Number(item.poolModifier) >= 1, item.id);
+    assert.ok(Number(item.damageStep) >= 2, item.id);
+  }
+});
+
+test("action-specific pool bonus сохраняется во всех automatic generation paths", async () => {
+  const script = await readFile(new URL("../calculator-script-source/Script.html", import.meta.url), "utf8");
+  assert.match(script, /function attackPoolDelta\(attack\)/);
+  assert.match(script, /stats\.pool\+attackPoolDelta\(item\)/);
+  assert.match(script, /profile\.pool\+attackPoolDelta\(attack\)/);
+  assert.match(script, /entry\.profile\.pool\+attackPoolDelta\(attack\)/);
+});
+
 test("migration map переносит ability ровно в один destination", async () => {
   const { attacks, reactions, passives, migration } = await libraries();
   const attackIds = new Set(flat(attacks).map((item) => item.id));

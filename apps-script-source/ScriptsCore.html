@@ -595,6 +595,17 @@
       ) {
         refreshRollLog(false);
       }
+
+      if (
+        typeof refreshTurnNotifications ===
+        'function'
+      ) {
+        refreshTurnNotifications();
+      }
+    }
+
+    if (mode === 'view' && typeof refreshTurnNotifications === 'function') {
+      refreshTurnNotifications();
     }
 
     if (

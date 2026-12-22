@@ -4,6 +4,7 @@ import {
   __test,
   appendExternalRoll,
   applyBiographyBonus,
+  getAdminRollLog,
   rerollEfficiencyDie,
   rollEfficiency,
 } from "../src/rolls.js";
@@ -43,6 +44,24 @@ test("сцена всегда добавляет три куба новой ге
     assert.equal(result.dice.length, 4);
     assert.equal(result.difficulty, 6);
   }
+});
+
+test("пустое название броска заменяется названиями компонентов пула", async () => {
+  const result = await rollEfficiency(testDb, testUser, {
+    title: "",
+    sceneKey: "normal",
+    firstComponent: { key: "attribute:wits", label: "Смекалка", value: 2 },
+    secondComponent: { key: "skill:erudition", label: "Эрудиция", value: 1 },
+  });
+
+  assert.equal(result.title, "Смекалка+Эрудиция");
+});
+
+test("полный лог доступен только администратору", async () => {
+  await assert.rejects(
+    () => getAdminRollLog(testDb, { email: "player@example.com", isAdmin: false }, 100),
+    /только администратору/,
+  );
 });
 
 test("калькулятор может добавить бросок противника в общий лог", async () => {

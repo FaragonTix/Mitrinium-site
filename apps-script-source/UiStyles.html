@@ -337,6 +337,12 @@
     color: #204b2d;
   }
 
+  .roll-turn-tracker-buttons #rollMovementState.available {
+    border-color: #255d85;
+    background: #d7eaf7;
+    color: #174b70;
+  }
+
   .roll-turn-tracker-buttons button.spent {
     background: #e5d8c2;
     color: #6f5940;
@@ -605,14 +611,27 @@
   }
 
   .roll-component-group {
+    position: relative;
     display: grid;
     gap: 7px;
     min-width: 0;
   }
 
+  .roll-component-group:not(:first-child)::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -4px;
+    border-left: 1px dashed #a98457;
+    pointer-events: none;
+  }
+
   .roll-component-skill-list {
     display: grid;
     gap: 7px;
+    border-top: 4px solid #6f4a2c;
+    padding-top: 7px;
   }
 
   .roll-attribute-square {
@@ -929,6 +948,17 @@
     line-height: 1;
   }
 
+  .roll-die-type {
+    display: block;
+    margin-bottom: 3px;
+    border-radius: 999px;
+    background: rgba(42, 27, 15, 0.1);
+    padding: 1px 5px;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1.2;
+  }
+
   .roll-die small {
     display: block;
 
@@ -1196,6 +1226,39 @@
   }
 
   .character-draft-banner[hidden] { display: none; }
+
+  .turn-notification {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    margin: 0 auto 16px;
+    width: min(760px, calc(100% - 24px));
+    border: 2px solid #2f6b3d;
+    border-radius: 12px;
+    background: #e7f5e7;
+    box-shadow: 0 10px 28px rgba(30, 78, 44, 0.2);
+    padding: 12px 14px;
+    color: #1f4d2c;
+  }
+
+  .turn-notification p {
+    margin: 4px 0 0;
+    font-weight: 700;
+  }
+
+  .turn-notification button {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    border: 1px solid #2f6b3d;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font-size: 22px;
+  }
   .character-draft-chip {
     display: inline-block;
     margin-left: 8px;
@@ -1254,6 +1317,14 @@
   }
 
   @media (max-width: 700px) {
+    .roll-component-group::before {
+      display: none;
+    }
+
+    .roll-component-group:not(:nth-child(3n + 1))::before {
+      display: block;
+    }
+
     .ability-dialog-actions {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1374,6 +1445,14 @@
   }
 
   @media (max-width: 400px) {
+    .roll-component-group::before {
+      display: none !important;
+    }
+
+    .roll-component-group:nth-child(even)::before {
+      display: block !important;
+    }
+
     .roll-component-groups {
       grid-template-columns:
         repeat(

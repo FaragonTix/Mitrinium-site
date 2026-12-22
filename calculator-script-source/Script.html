@@ -123,10 +123,10 @@ function defaultBestiaryDraft() {
 }
 function defaultState() {
   return {
-    version:11,currentScreen:'players',round:1,combatTargetPz:4,combatLogging:{rolls:false,resources:false,reactions:false,visibleToPlayers:false},partyInputMode:'abstract',players:[1,2,3].map(i=>( {
+    version:12,currentScreen:'players',round:1,combatTargetPz:4,combatLogging:{rolls:false,resources:false,reactions:false,rounds:false,initiativeNotifications:false,visibleToPlayers:false},partyInputMode:'abstract',players:[1,2,3].map(i=>( {
       id:newId('p'),name:`Игрок ${i}`,initiative:0,v8Archetype:'standard',v8Strength:'normal',v8Profile:{body:12,armor:2,pz:4,pool:4,expl:3,damage:'d8',penetration:0}
     })),settings:null,enemies:[],initiative: {
-      activeId:null,order:[],phase:'movement',statuses:{}
+      activeId:null,order:[],phase:'movement',autoAdvance:false,statuses:{}
     },selectedEnemyId:null,manualDraft:[defaultManualEnemy()],bestiaryDraft:defaultBestiaryDraft(),generatedAt:null
   };
 }
@@ -493,6 +493,9 @@ function generatedWeaponT(damage,fallback=3) {
 function withGeneratedWeaponT(attack) {
   return {...attack,expl:generatedWeaponT(attack.damage,attack.expl)};
 }
+function attackPoolDelta(attack) {
+  return Number(attack?.mechanic?.poolDelta??attack?.mechanic?.pool_delta??attack?.poolModifier)||0;
+}
 function recommendedAttackStats(level,bp,typeKey,tagKey,classKey) {
   const safeLevel=clamp(Number(level)||1,1,20),target=clamp(Number(bp)||20,20,5000),base=LEVEL_BASELINES[safeLevel],tag=TAGS[normalizeTagKey(tagKey)],cls=CLASSES[classKey]||CLASSES.none,ratio=Math.max(.04,target/1000),logScale=Math.log(ratio)/Math.log(2);
   return {
@@ -502,7 +505,7 @@ function recommendedAttackStats(level,bp,typeKey,tagKey,classKey) {
 function instantiateAttackLibraryItem(item,stats,typeKey,index=0) {
   const zone=Boolean(item.zoneSize),step=(Number(item.damageStep)||0)+(index===1&&Number(item.damageStep||0)===0&&!zone?-1:0)+(zone&&item.uses!==0?-1:0),technical=typeKey==='humanoid'&&(Boolean(item.technical)||isTechnicalWeaponName(item.name)),uses=clamp(Number(item.uses)||0,0,99),damage=generatedDamageStep(stats.damage,step);
   return withGeneratedWeaponT(ensureTwoAttacks([ {
-    templateId:item.id,name:item.name,category:item.category||'Особая',pool:clamp(stats.pool+(Number(item.poolModifier)||0),1,8),damage,range:item.range||'Особая',penetrating:Boolean(item.penetrating),text:withDefaultZoneText(item.effect||''),restriction:item.restriction||'',uses,usesLeft:uses,technical,controlBonus:technical?clamp(2+Math.floor((typeof document!=='undefined'?Number(document.getElementById?.('beLevel')?.value):1)/5),2,7):0,maxDurability:technical?2:0,mechanic:deepClone(item.mechanic||{})
+    templateId:item.id,name:item.name,category:item.category||'Особая',pool:clamp(stats.pool+attackPoolDelta(item),1,8),damage,range:item.range||'Особая',penetrating:Boolean(item.penetrating),text:withDefaultZoneText(item.effect||''),restriction:item.restriction||'',uses,usesLeft:uses,technical,controlBonus:technical?clamp(2+Math.floor((typeof document!=='undefined'?Number(document.getElementById?.('beLevel')?.value):1)/5),2,7):0,maxDurability:technical?2:0,mechanic:deepClone(item.mechanic||{})
   }],typeKey)[0]);
 }
 function chooseAttackTemplates(typeKey,tagKey) {
@@ -1052,7 +1055,7 @@ function generatorLibrary(settings) {
   });
   const creatureGenerated=creaturePregenBank?MitriniumCreaturePregens.flattenCreaturePregens(creaturePregenBank).map((pregen,index)=> {
     const resolved=MitriniumCreaturePregens.resolveCreaturePregen(pregen,{attacks:ATTACK_LIBRARY,reactions:REACTION_LIBRARY,passives:PASSIVE_TRAITS}),authoredProfile={...resolved.idealProfile,expl:Number(resolved.idealProfile.expl??3),penetration:Number(resolved.idealProfile.penetration)||0,archetype:resolved.archetype},profile=MitriniumCreaturePregens.scaleCreatureProfileForLevel(authoredProfile,resolved.archetype,settings.level||1,LEVEL_BASELINES,resolved.creatureType),tagKey=resolved.archetype==='boss'?'boss':resolved.archetype==='minion'?'minion':'chief';
-    const attacks=resolved.resolvedAttacks.map((attack,attackIndex)=>withGeneratedWeaponT({...deepClone(attack),pool:profile.pool,damage:generatedDamageStep(profile.damage,Number(attack.damageStep)||0),tacticalKind:attackIndex===0?'primary':'secondary'}));
+    const attacks=resolved.resolvedAttacks.map((attack,attackIndex)=>withGeneratedWeaponT({...deepClone(attack),pool:clamp(profile.pool+attackPoolDelta(attack),1,8),damage:generatedDamageStep(profile.damage,Number(attack.damageStep)||0),tacticalKind:attackIndex===0?'primary':'secondary'}));
     const passiveTraits=uniqueByName([...deepClone(resolved.resolvedPassives||[]),...deepClone(PASSIVE_TRAITS[resolved.creatureType]||[])]),template={name:resolved.name,typeKey:resolved.creatureType,tagKey,classKey:'none',hp:profile.body,nerve:profile.nerve||0,armor:profile.armor,pz:profile.pz,pool:profile.pool,physicalDefensePool:profile.pool,mentalDefensePool:profile.pool,reactionLimit:Math.min(2,resolved.resolvedReactions.length),attacks,reactions:deepClone(resolved.resolvedReactions).slice(0,2),properties:[resolved.description],passiveTraits,notes:resolved.description};
     return {id:`creature:${resolved.id}`,baseId:`creature:${resolved.id}`,name:resolved.name,description:resolved.description,profile,idealProfile:deepClone(profile),authoredIdealProfile:deepClone(authoredProfile),profileLevel:settings.level||1,usage:'archetype',archetype:resolved.archetype,role:resolved.role,tags:[resolved.archetype,resolved.creatureType],typeKey:resolved.creatureType,classKey:'none',source:'creature-archetype',template,hardIdentity:deepClone(resolved.hardIdentity),tuningPolicy:deepClone(resolved.tuningPolicy||{}),catalogIndex:index};
   }):[];
@@ -1078,7 +1081,7 @@ function instantiateGeneratorEntry(entry,index) {
   if(entry.source==='library'&&entry.template)return attachGeneratorMeta({...instantiateTemplate(entry.template,index),generatorLibraryId:entry.id},entry);
   if(entry.source==='library-archetype'&&entry.template)return attachGeneratorMeta({...applyV8Profile(instantiateTemplate(entry.template,index),entry.profile),generatorLibraryId:entry.id},entry);
   if(entry.source==='creature-archetype'&&entry.template) {
-    const enemy=applyV8Profile(instantiateTemplate(entry.template,index),entry.profile),attacks=enemy.attacks.map(attack=>withGeneratedWeaponT({...attack,pool:entry.profile.pool,damage:generatedDamageStep(entry.profile.damage,Number(attack.damageStep)||0),penetrating:(Number(entry.profile.penetration)||0)>0||attack.penetrating}));
+    const enemy=applyV8Profile(instantiateTemplate(entry.template,index),entry.profile),attacks=enemy.attacks.map(attack=>withGeneratedWeaponT({...attack,pool:clamp(entry.profile.pool+attackPoolDelta(attack),1,8),damage:generatedDamageStep(entry.profile.damage,Number(attack.damageStep)||0),penetrating:(Number(entry.profile.penetration)||0)>0||attack.penetrating}));
     return attachGeneratorMeta({...enemy,attacks,primaryAttackId:attacks[0]?.id||''},entry);
   }
   const archetype=entry.archetype||entry.profile?.archetype||'standard';
@@ -1120,7 +1123,7 @@ function replaceGeneratorOptionSlot(optionIndex,slotIndex) {
 async function applyGeneratorOption(index,{stayOnPrep=false,silent=false}={}) {
   const option=generatorSearchResult?.options?.[index];if(!option)return;
   const enemies=option.entries.map((entry,entryIndex)=>({...instantiateGeneratorEntry(entry,entryIndex),generatorLocked:Boolean(entry.locked)}));
-  state.settings={...getSettings(),generatorTargets:generatorSearchResult.settings.targets,enemyCount:enemies.length};state.enemies=enemies;state.selectedEnemyId=enemies[0]?.id||null;state.round=1;state.initiative={activeId:null,order:[...state.players.map(player=>player.id),...enemies.map(enemy=>enemy.id)]};state.generatedAt=new Date().toISOString();state.version=11;
+  const autoAdvance=Boolean(state.initiative?.autoAdvance);state.settings={...getSettings(),generatorTargets:generatorSearchResult.settings.targets,enemyCount:enemies.length};state.enemies=enemies;state.selectedEnemyId=enemies[0]?.id||null;state.round=1;state.initiative={activeId:null,order:[...state.players.map(player=>player.id),...enemies.map(enemy=>enemy.id)],phase:'movement',autoAdvance,statuses:{}};state.generatedAt=new Date().toISOString();state.version=11;
   await refreshV8Prediction();persistLocal();render();showScreen(stayOnPrep?'prep':'combat');if(!silent)showToast('Выбранный вариант загружен в бой.');
 }
 function toggleGeneratorLock(id) {const enemy=findEnemy(id);if(!enemy)return;enemy.generatorLocked=!enemy.generatorLocked;persistLocal();renderEnemyGrid();renderGeneratorLockedList();}
@@ -1427,8 +1430,8 @@ function rollDamageExpression(expression) {
   return Math.max(0,total);
 }
 function setCombatLogOption(option,enabled) {
-  if(!['rolls','resources','reactions','visibleToPlayers'].includes(option))return;
-  state.combatLogging={rolls:false,resources:false,reactions:false,visibleToPlayers:false,...state.combatLogging,[option]:Boolean(enabled)};
+  if(!['rolls','resources','reactions','rounds','initiativeNotifications','visibleToPlayers'].includes(option))return;
+  state.combatLogging={rolls:false,resources:false,reactions:false,rounds:false,initiativeNotifications:false,visibleToPlayers:false,...state.combatLogging,[option]:Boolean(enabled)};
   persistLocal();
 }
 function calculatorDiceForLog(roll) {
@@ -1444,6 +1447,34 @@ function logCalculatorRoll(payload) {
 function logCalculatorEvent(option,payload) {
   if(!state.combatLogging?.[option])return;
   serverCall('mitriniumAppendExternalRoll',{...payload,type:'event',className:'Противник',visibleToPlayers:Boolean(state.combatLogging.visibleToPlayers)}).then(()=>refreshCalculatorRollLog(true)).catch(error=>showToast(`Не удалось записать событие в общий лог: ${error.message}`,true));
+}
+function logRoundPhaseEvent(eventKind,title) {
+  logCalculatorEvent('rounds',{
+    characterName:'Ведущий',
+    title,
+    details:{eventKind,round:state.round,phase:state.initiative.phase}
+  });
+}
+function realInitiativePlayer(id) {
+  if(state.partyInputMode!=='real')return null;
+  return state.players.find(player=>player.id===id&&player.characterId)||null;
+}
+function sendPlayerInitiativeNotification(player,title,eventKind) {
+  if(!state.combatLogging?.initiativeNotifications||!player?.characterId)return;
+  serverCall('mitriniumAppendExternalRoll',{
+    type:'event',characterId:player.characterId,characterName:player.characterName||player.name,
+    className:'Система',title,visibleToPlayers:true,
+    details:{eventKind,round:state.round,phase:state.initiative.phase}
+  }).then(()=>refreshCalculatorRollLog(true)).catch(error=>showToast(`Не удалось отправить уведомление: ${error.message}`,true));
+}
+function notifyRealPlayersAboutRound() {
+  if(state.partyInputMode!=='real'||!state.combatLogging?.initiativeNotifications)return;
+  state.players.filter(player=>player.characterId).forEach(player=>sendPlayerInitiativeNotification(player,`Начался раунд ${state.round} · Передвижение`,'round-start'));
+}
+function notifyActiveRealPlayer(id) {
+  const player=realInitiativePlayer(id);
+  if(!player)return;
+  sendPlayerInitiativeNotification(player,`Ваша инициатива · ${state.initiative.phase==='actions'?'Действия':'Передвижение'}`,'initiative-start');
 }
 function calculatorRollLogTime(value) {
   const date=new Date(value);
@@ -1481,7 +1512,7 @@ async function refreshCalculatorRollLog(silent=false) {
   if(!root)return;
   if(!silent&&status)status.textContent='Загружаю лог…';
   try {
-    const result=await serverCall('mitriniumGetRollLog',100);
+    const result=await serverCall('mitriniumGetAdminRollLog',100);
     renderCalculatorRollLog(result?.entries||[]);
     if(status)status.textContent='';
   } catch(error) {
@@ -1588,6 +1619,9 @@ function nextRound() {
   renderInitiative();
   renderEnemyGrid();
   document.getElementById('roundNumber').textContent=state.round;
+  logRoundPhaseEvent('round-log',`Начался раунд ${state.round} · Передвижение`);
+  notifyRealPlayersAboutRound();
+  notifyActiveRealPlayer(state.initiative.activeId);
   showToast(`Начался раунд ${state.round}.`);
 }
 function advanceInitiativePhase() {
@@ -1597,6 +1631,8 @@ function advanceInitiativePhase() {
     state.initiative.activeId=firstParticipant?.id||null;
     persistLocal();
     renderInitiative();
+    logRoundPhaseEvent('phase-change',`Раунд ${state.round}: началась фаза действий`);
+    notifyActiveRealPlayer(state.initiative.activeId);
     showToast('Началась фаза действий.');
     return;
   }
@@ -1666,7 +1702,7 @@ function renderInitiative() {
       <input class="initiative-score" type="number" value="${p.initiative}" oninput="setInitiative('${p.id}',this.value)">
       <button class="small" onclick="setActiveInitiative('${p.id}')">Ход</button>
       <div class="initiative-statuses">
-        <button class="initiative-status ${status.moved?'completed':'pending'}" aria-pressed="${status.moved}" onclick="toggleInitiativeStatus('${p.id}','moved')">Походил ${status.moved?'✓':'—'}</button>
+        <button class="initiative-status movement ${status.moved?'completed':'pending'}" aria-pressed="${status.moved}" onclick="toggleInitiativeStatus('${p.id}','moved')">Походил ${status.moved?'✓':'—'}</button>
         <button class="initiative-status ${status.reaction?'available':'spent'}" aria-pressed="${status.reaction}" onclick="toggleInitiativeStatus('${p.id}','reaction')">Реакция ${status.reaction?'+':'−'}</button>
         <button class="initiative-status ${status.action?'available':'spent'}" aria-pressed="${status.action}" onclick="toggleInitiativeStatus('${p.id}','action')">Действие ${status.action?'+':'−'}</button>
       </div>
@@ -1678,11 +1714,22 @@ function renderInitiative() {
   const phaseLabel=document.getElementById('roundPhaseLabel'),phaseButton=document.getElementById('initiativePhaseButton');
   if(phaseLabel)phaseLabel.textContent=isMovement?'Передвижение':'Действия';
   if(phaseButton)phaseButton.textContent=isMovement?'Перейти к действиям':'Завершить раунд';
+  const autoAdvance=document.getElementById('initiativeAutoAdvance');
+  if(autoAdvance)autoAdvance.checked=Boolean(state.initiative.autoAdvance);
+}
+function setInitiativeAutoAdvance(checked) {
+  state.initiative.autoAdvance=Boolean(checked);
+  persistLocal();
 }
 function toggleInitiativeStatus(id,key) {
   if(!['moved','reaction','action'].includes(key))return;
   if(!state.initiative.statuses?.[id])state.initiative.statuses[id]=defaultInitiativeStatus();
   state.initiative.statuses[id][key]=!state.initiative.statuses[id][key];
+  const allMovementCompleted=key==='moved'&&state.initiative.statuses[id][key]&&state.initiative.autoAdvance&&state.initiative.phase==='movement'&&initiativeParticipants().filter(participant=>!participant.defeated).every(participant=>state.initiative.statuses[participant.id]?.moved);
+  if(allMovementCompleted) {
+    advanceInitiativePhase();
+    return;
+  }
   persistLocal();
   renderInitiative();
 }
@@ -1719,6 +1766,7 @@ function setActiveInitiative(id) {
   state.initiative.activeId=id;
   persistLocal();
   renderInitiative();
+  notifyActiveRealPlayer(id);
 }
 function resetInitiative() {
   state.players.forEach(p=>p.initiative=0);
@@ -1734,10 +1782,16 @@ function resetInitiative() {
 function nextInitiativeTurn() {
   const list=initiativeParticipants().filter(p=>!p.defeated);
   if(!list.length)return;
-  const current=list.findIndex(p=>p.id===state.initiative.activeId),next=current<0?0:(current+1)%list.length;
+  const current=list.findIndex(p=>p.id===state.initiative.activeId);
+  if(state.initiative.autoAdvance&&current===list.length-1) {
+    advanceInitiativePhase();
+    return;
+  }
+  const next=current<0?0:(current+1)%list.length;
   state.initiative.activeId=list[next].id;
   persistLocal();
   renderInitiative();
+  notifyActiveRealPlayer(state.initiative.activeId);
 }
 function renderCombatAddForm() {
   const source=document.getElementById('combatAddSource').value;
@@ -2246,7 +2300,7 @@ function migrateGeneratorSettings(settings) {
 }
 function normalizeState(parsed) {
   const base=defaultState(),out= {
-    ...base,...parsed,version:11
+    ...base,...parsed,version:12
   };
   out.settings=migrateGeneratorSettings(parsed?.settings);
   delete out.targetBp;
@@ -2256,6 +2310,8 @@ function normalizeState(parsed) {
     rolls:Boolean(parsed?.combatLogging?.rolls??parsed?.sharedRollLogging),
     resources:Boolean(parsed?.combatLogging?.resources),
     reactions:Boolean(parsed?.combatLogging?.reactions),
+    rounds:Boolean(parsed?.combatLogging?.rounds),
+    initiativeNotifications:Boolean(parsed?.combatLogging?.initiativeNotifications),
     visibleToPlayers:Boolean(parsed?.combatLogging?.visibleToPlayers)
   };
   out.combatTargetPz=clamp(Number(parsed?.combatTargetPz)||4,2,20);
@@ -2277,6 +2333,7 @@ function normalizeState(parsed) {
     activeId:participantIds.includes(parsedInitiative.activeId)?parsedInitiative.activeId:null,
     order:[...savedOrder.filter(id=>participantIds.includes(id)),...participantIds.filter(id=>!savedOrder.includes(id))],
     phase:parsedInitiative.phase==='actions'?'actions':'movement',
+    autoAdvance:Boolean(parsedInitiative.autoAdvance),
     statuses:Object.fromEntries(participantIds.map(id=>[id,{
       moved:Boolean(savedStatuses[id]?.moved),
       reaction:savedStatuses[id]?.reaction!==false,
@@ -2291,7 +2348,7 @@ function normalizeState(parsed) {
   out.bestiaryDraft.attacks=ensureTwoAttacks(out.bestiaryDraft.attacks,'humanoid');
   out.bestiaryDraft.reactions=normalizeReactions(out.bestiaryDraft.reactions);
   while(out.bestiaryDraft.reactions.length<DEFAULT_REACTIONS)out.bestiaryDraft.reactions.push(reactionTemplate());
-  out.currentScreen=['players','prep','combat','bestiary'].includes(parsed?.currentScreen)?parsed.currentScreen:'players';
+  out.currentScreen=['players','prep','initiative','combat','bestiary'].includes(parsed?.currentScreen)?parsed.currentScreen:'players';
   return out;
 }
 function persistLocal() {
@@ -2388,7 +2445,7 @@ async function importJson() {
 }
 function showScreen(name) {
   state.currentScreen=name;
-  ['players','prep','combat','bestiary'].forEach(k=> {
+  ['players','prep','initiative','combat','bestiary'].forEach(k=> {
     document.getElementById(`screen-${k}`).classList.toggle('active',k===name); document.getElementById(`tab-${k}`).classList.toggle('active',k===name);
   });
   persistLocal();
@@ -2396,12 +2453,12 @@ function showScreen(name) {
     top:0,behavior:'smooth'
   });
   if(name==='bestiary')renderModelBreakdown();
-  if(name==='combat')refreshCalculatorRollLog(true);
+  if(name==='initiative')refreshCalculatorRollLog(true);
 }
 function render() {
   const targetPzInput=document.getElementById('combatTargetPz');
   if(targetPzInput)targetPzInput.value=clamp(Number(state.combatTargetPz)||4,2,20);
-  ['rolls','resources','reactions','visibleToPlayers'].forEach(option=> {
+  ['rolls','resources','reactions','rounds','initiativeNotifications','visibleToPlayers'].forEach(option=> {
     const input=document.getElementById(`combatLog${option[0].toUpperCase()}${option.slice(1)}`);
     if(input)input.checked=Boolean(state.combatLogging?.[option]);
   });
@@ -2432,7 +2489,7 @@ window.addEventListener('load',async()=> {
   }
   render(); showScreen(state.currentScreen||'players'); onBestiaryArchetypeChange(); if(state.enemies.length&&v8Bundle)await refreshV8Prediction(); await loadEnemyLibrary(false);
   window.setInterval(()=> {
-    if(state.currentScreen==='combat')refreshCalculatorRollLog(true);
+    if(state.currentScreen==='initiative')refreshCalculatorRollLog(true);
   },12000);
 });
 </script>
